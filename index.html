@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Warkop Pak Budi POS</title>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<style>
+:root{color-scheme:light;--bg:#f7efe1;--card:#fff;--ink:#3b2416;--soft:#8a6a55;--line:#e8d8c0;--main:#6f4225;--on:#fff8ec}
+:root[data-t=gelap]{color-scheme:dark;--bg:#1d130d;--card:#2b1d14;--ink:#f7efe1;--soft:#c3a78f;--line:#4a3425;--main:#e3c197;--on:#2b1a0f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif;padding-bottom:80px}
+header{background:var(--main);color:var(--on);padding:14px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+main{padding:12px;max-width:640px;margin:auto}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line)}
+nav button{flex:1;border:0;border-radius:0;background:none;color:var(--soft);padding:16px 2px;font-size:13px}
+nav button.on{color:var(--main);font-weight:700}
+button,input,select{font:inherit;border-radius:10px;border:1px solid var(--line);padding:10px;background:var(--card);color:var(--ink)}
+input,select{width:100%;margin:4px 0}.p{background:var(--main);color:var(--on);border:0}.w{width:100%;margin-top:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.grid button{text-align:left}
+small{color:var(--soft)}pre{white-space:pre-wrap;font-size:14px}
+</style></head><body>
+<header><b id="judul">Warkop Pak Budi</b><span id="user"></span></header>
+<main id="m"></main><nav id="n"></nav>
+<script>
+// WAJIB DIISI sebelum diunggah
+const CLIENT_ID='';   // OAuth Client ID dari Google Cloud
+const EMAIL_IZIN='';  // Gmail pemilik, huruf kecil
+
+const $=id=>document.getElementById(id),rp=n=>'Rp'+Number(n).toLocaleString('id-ID');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const awal=()=>({v:0,nama:'Warkop Pak Budi',pass:{Pemilik:'pemilik123',Admin:'admin123'},
+produk:[['Kopi Hitam',5000],['Kopi Susu',8000],['Es Teh',4000],['Indomie Rebus',10000],['Gorengan',2000]].map(([n,h],i)=>({id:i+1,n,h,s:50})),jual:[]});
+let D=awal(),token='',user=null,page='Beranda',nota={},struk='',cari='',bulan=new Date().toLocaleDateString('sv').slice(0,7),sibuk=false,ulang=false,status='';
+function tema(t){document.documentElement.dataset.t=t;try{localStorage.tema=t}catch(e){}}
+try{tema(localStorage.tema||'terang');D=JSON.parse(localStorage.warkop)||D}catch(e){}
+function lokal(){try{localStorage.warkop=JSON.stringify(D)}catch(e){alert('Penyimpanan HP penuh')}}
+function save(){D.v=Date.now();lokal();sync()}
+
+function google_(){if(!window.google)return alert('Butuh internet. Coba lagi sebentar.');
+google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:'email https://www.googleapis.com/auth/drive.file',hint:EMAIL_IZIN,
+callback:async r=>{if(!r.access_token)return alert('Login gagal');
+if(!google.accounts.oauth2.hasGrantedAllScopes(r,'https://www.googleapis.com/auth/drive.file'))return alert('Centang izin Google Drive.');
+token=r.access_token;try{const me=await(await api('https://www.googleapis.com/oauth2/v3/userinfo')).json();
+if(!me.email_verified||me.email.toLowerCase()!==EMAIL_IZIN){token='';return alert('Akun Gmail ini tidak diizinkan.')}
+await sync();if(status)throw 0;draw()}catch(e){token='';alert('Gagal membuka data Drive. Coba lagi.');draw()}}}).requestAccessToken()}
+async function api(url,o={}){const r=await fetch(url,{...o,headers:{Authorization:'Bearer '+token,...o.headers}});if(!r.ok)throw new Error(r.status);return r}
+const F='https://www.googleapis.com/drive/v3/files';
+async function tulis(id,nama){if(!id)id=(await(await api(F,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nama})})).json()).id;
+await api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(D)})}
+function gabung(a,b){const x=b.v>a.v?b:a,m=new Map([...a.jual,...b.jual].map(j=>[j.t,j]));return{...x,jual:[...m.values()].sort((p,q)=>p.t-q.t)}}
+async function sync(){if(!token)return;if(sibuk){ulang=true;return}sibuk=true;
+try{do{ulang=false;const q=encodeURIComponent("name='warkop-data.json' and trashed=false");
+const f=(await(await api(`${F}?q=${q}&orderBy=createdTime`)).json()).files[0];
+if(f){const jauh=await(await api(`${F}/${f.id}?alt=media`)).json();if(jauh.v||jauh.produk){D=gabung(D,jauh);lokal()}}
+await tulis(f&&f.id,'warkop-data.json')}while(ulang);status=''}catch(e){status='Belum tersinkron'}
+sibuk=false;kepala()}
+
+const hari=t=>new Date(t).toDateString()===new Date().toDateString();
+const item=id=>D.produk.find(p=>p.id==id);
+const total=()=>Object.entries(nota).reduce((a,[id,q])=>a+item(id).h*q,0);
+const jumlah=l=>l.reduce((a,j)=>a+j.total,0);
+function kepala(){$('judul').textContent=D.nama;$('user').innerHTML=(status?`<button onclick="google_()">${status}</button> `:'')+(user?`${user} <button onclick="keluar()">Keluar</button>`:'')}
+function grid(){$('grid').innerHTML=D.produk.filter(p=>p.n.toLowerCase().includes(cari.toLowerCase())).map(p=>`<button onclick="tambah(${p.id})"><b>${esc(p.n)}</b><br>${rp(p.h)}<br><small>Stok ${p.s}</small></button>`).join('')||'<p>Produk tidak ditemukan.</p>'}
+function analisis(){const l=D.jual.filter(j=>new Date(j.t).toLocaleDateString('sv').startsWith(bulan)),n={};
+l.forEach(j=>Object.entries(j.i||{}).forEach(([k,q])=>n[k]=(n[k]||0)+q));
+return`<div class="card"><b>Analisis bulanan</b><input type="month" value="${bulan}" onchange="bulan=this.value;draw()">
+<h2>${rp(jumlah(l))}</h2><p>${l.length} transaksi, rata-rata ${rp(l.length?Math.round(jumlah(l)/l.length):0)}</p><b>Terlaris</b>
+${Object.entries(n).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([k,q])=>`<div class="row">${esc(k)}<span>${q}</span></div>`).join('')||'<p>Belum ada data.</p>'}</div>`}
+function draw(){kepala();Object.keys(nota).forEach(id=>item(id)||delete nota[id]);
+if(!token||!user){$('n').innerHTML='';$('m').innerHTML=`<div class="card">${!CLIENT_ID||!EMAIL_IZIN?'<h3>Belum disiapkan</h3><p>Isi CLIENT_ID dan EMAIL_IZIN di dalam file ini.</p>':
+!token?'<h3>Masuk dengan Gmail warkop</h3><button class="p w" onclick="google_()">Login dengan Google</button>':
+'<h3>Pilih akun</h3><select id="akun"><option>Pemilik</option><option>Admin</option></select><input id="pw" type="password" placeholder="Password"><button class="p w" onclick="masuk()">Masuk</button>'}</div>`;return}
+$('n').innerHTML=['Beranda','Kasir','Produk','Pengaturan'].map(x=>`<button class="${x==page?'on':''}" onclick="page='${x}';draw()">${x}</button>`).join('');
+let h='';const hi=D.jual.filter(j=>hari(j.t));
+if(page=='Beranda')h=`<div class="card">Penjualan hari ini<h1>${rp(jumlah(hi))}</h1>${hi.length} transaksi</div><div class="card"><b>Stok menipis</b>${D.produk.filter(p=>p.s<=5).map(p=>`<div class="row">${esc(p.n)}<span>${p.s}</span></div>`).join('')||'<p>Semua stok aman.</p>'}</div>`;
+if(page=='Kasir')h=`<input type="search" placeholder="Cari produk" value="${esc(cari)}" oninput="cari=this.value;grid()"><div class="grid" id="grid"></div>
+<div class="card"><b>Nota</b>${Object.entries(nota).map(([id,q])=>`<div class="row"><span>${esc(item(id).n)} × ${q}</span><span>${rp(item(id).h*q)} <button onclick="kurang(${id})">−</button></span></div>`).join('')||'<p>Ketuk produk untuk menambah.</p>'}
+<h2>Total ${rp(total())}</h2><input id="bayar" type="number" inputmode="numeric" placeholder="Uang diterima"><button class="p w" onclick="bayar()">Bayar</button></div>${struk?`<div class="card"><pre>${esc(struk)}</pre><button class="w" onclick="open('https://wa.me/?text='+encodeURIComponent(struk))">Kirim struk ke WhatsApp</button></div>`:''}`;
+if(page=='Produk')h=`<button class="p w" style="margin:0 0 10px" onclick="baru()">Tambah produk</button>`+D.produk.map(p=>`<div class="card">Nama<input value="${esc(p.n)}" onchange="ubah(${p.id},'n',this.value)">Harga<input type="number" value="${p.h}" onchange="ubah(${p.id},'h',this.value)">Stok<input type="number" value="${p.s}" onchange="ubah(${p.id},'s',this.value)"><button onclick="hapus(${p.id})">Hapus</button></div>`).join('');
+if(page=='Pengaturan')h=analisis()+`<div class="card"><b>Tampilan</b><button class="w" onclick="tema(document.documentElement.dataset.t=='gelap'?'terang':'gelap')">Ganti tema gelap/terang</button></div>
+<div class="card"><b>Cadangan</b><button class="w" onclick="cadang()">Cadangkan ke Google Drive</button><button class="w" onclick="unduh()">Unduh file cadangan</button><p>Pulihkan dari file:</p><input type="file" accept=".json" onchange="pulih(this.files[0])"></div>`+
+(user=='Pemilik'?`<div class="card"><b>Ganti password</b>${['Pemilik','Admin'].map(a=>`<input type="password" placeholder="Password baru ${a} (min. 6)" onchange="ganti('${a}',this.value)">`).join('')}</div>`:'');
+$('m').innerHTML=h;if(page=='Kasir')grid()}
+function masuk(){const a=$('akun').value;if($('pw').value!==D.pass[a])return alert('Password salah');user=a;page='Beranda';draw()}
+function keluar(){user=null;token='';nota={};struk='';draw()}
+function tambah(id){if((nota[id]||0)>=item(id).s)return alert('Stok tidak cukup');nota[id]=(nota[id]||0)+1;struk='';draw()}
+function kurang(id){if(--nota[id]<1)delete nota[id];draw()}
+function bayar(){const t=total(),u=Number($('bayar').value);if(!t)return alert('Nota masih kosong');if(u<t)return alert('Uang kurang');
+let s=D.nama+'\n'+new Date().toLocaleString('id-ID')+'\n\n';const i={};
+for(const[id,q]of Object.entries(nota)){const p=item(id);p.s-=q;i[p.n]=q;s+=`${p.n} x${q}  ${rp(p.h*q)}\n`}
+struk=s+`\nTotal   ${rp(t)}\nBayar   ${rp(u)}\nKembali ${rp(u-t)}\nTerima kasih`;D.jual.push({t:Date.now(),u:user,total:t,i});nota={};save();draw()}
+function ubah(id,k,v){item(id)[k]=k=='n'?v:Math.max(0,Number(v));save()}
+function hapus(id){if(!confirm('Hapus produk ini?'))return;D.produk=D.produk.filter(p=>p.id!=id);save();draw()}
+function baru(){D.produk.unshift({id:Date.now(),n:'Produk baru',h:0,s:0});save();draw()}
+function ganti(a,v){if(user!='Pemilik')return;if(v.length<6)return alert('Minimal 6 karakter');D.pass[a]=v;save();alert('Password '+a+' diganti')}
+async function cadang(){try{await tulis(null,`cadangan-warkop-${new Date().toLocaleDateString('sv')}.json`);alert('Tersimpan di Google Drive')}catch(e){status='Belum tersinkron';kepala();alert('Gagal. Login ulang.')}}
+function unduh(){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:'application/json'}));l.download='cadangan-warkop.json';l.click()}
+async function pulih(f){try{const x=JSON.parse(await f.text());if(!Array.isArray(x.produk)||!Array.isArray(x.jual))throw 0;if(!confirm('Pulihkan data dari cadangan ini?'))return;D={...x,pass:D.pass};nota={};save();draw()}catch(e){alert('File cadangan tidak valid')}}
+draw();
+</script></body></html>
